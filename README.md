@@ -470,3 +470,171 @@ curl "http://localhost:8000/scoreboard/1"
 - **Swagger документация:** `http://localhost:8000/docs`
 - **ReDoc документация:** `http://localhost:8000/redoc`
 - **Исходная схема БД:** `database.sql`
+
+
+## 🗄️ Настройка базы данных PostgreSQL
+
+### Предварительные требования
+1. **Установите PostgreSQL** (версия 16+ рекомендуется)
+   - [Скачать PostgreSQL](https://www.postgresql.org/download/)
+   - При установке запомните пароль пользователя `postgres`
+
+2. **Убедитесь, что PostgreSQL запущен:**
+   ```bash
+   # Windows: проверьте службу "PostgreSQL" в services.msc
+   # Или через командную строку:
+   net start postgresql
+   
+   # Linux/Mac:
+   sudo systemctl status postgresql
+   ```
+
+### Шаг 1: Импорт схемы базы данных
+
+В проекте уже есть файл `database.sql` с полной схемой БД и тестовыми данными.
+
+**Для импорта выполните:**
+
+```bash
+# Windows (измените путь если PostgreSQL установлен в другое место)
+"C:\Program Files\PostgreSQL\16\bin\psql.exe" -U postgres -d SpamFilters -f database.sql
+
+# Linux/Mac
+psql -U postgres -d SpamFilters -f database.sql
+```
+
+**Или вручную через psql:**
+```sql
+-- 1. Подключитесь к PostgreSQL
+psql -U postgres
+
+-- 2. Создайте базу данных (если еще не создана)
+CREATE DATABASE "SpamFilters";
+
+-- 3. Подключитесь к базе данных
+\c "SpamFilters"
+
+-- 4. Выполните SQL скрипт
+\i database.sql
+```
+
+### Шаг 2: Проверка импорта
+
+После импорта проверьте, что таблицы созданы:
+
+```sql
+-- Подключитесь к базе SpamFilters
+psql -U postgres -d SpamFilters
+
+-- Просмотрите список таблиц
+\dt
+
+-- Должны отобразиться 7 таблиц:
+-- "ConfirmedTypes", "Filter", "MessageTypes", 
+-- "Messages", "Scoreboard", "UserTypes", "Users"
+
+-- Проверьте начальные данные
+SELECT * FROM "UserTypes";
+SELECT * FROM "ConfirmedTypes";
+SELECT * FROM "MessageTypes";
+SELECT * FROM "Users";
+```
+
+### Шаг 3: Настройка подключения в API
+
+1. **Создайте файл `.env` на основе шаблона:**
+   ```bash
+   cp .env.example .env
+   ```
+
+2. **Отредактируйте `.env` файл:**
+   ```env
+   # Формат: postgresql://username:password@host:port/database_name
+   DATABASE_URL=postgresql://postgres:ваш_пароль@localhost:5432/SpamFilters
+   ```
+   
+   **Важно:** Замените `ваш_пароль` на пароль, который вы установили при инсталляции PostgreSQL.
+
+### Структура базы данных
+
+После импорта `database.sql` создаются следующие таблицы:
+
+#### 1. **UserTypes** - типы пользователей
+```sql
+"ID" | encode
+-----|--------
+   1 | User
+   2 | Developer
+```
+
+#### 2. **Users** - пользователи (автоинкремент ID)
+```sql
+"ID" | type | login | password
+-----|------|-------|---------
+   1 |    1 | login | password
+```
+
+#### 3. **MessageTypes** - типы сообщений
+```sql
+"ID" | description
+-----|------------
+   1 | Спам
+```
+
+#### 4. **Filter** - фильтры разработчиков
+```sql
+"ID" | developer | messagetype | description | URL
+```
+
+#### 5. **ConfirmedTypes** - статусы подтверждения
+```sql
+"ID" | description
+-----|-------------------
+   1 | Не проверено
+   2 | На рассмотрении
+   3 | Ошибочное заполнение
+   4 | Подтверждено
+```
+
+#### 6. **Messages** - сообщения пользователей
+```sql
+"ID" | fromuser | tofilter | status | status2 | confirmed
+```
+- `status` - выбор пользователя (0 = не спам, 1 = спам)
+- `status2` - проверка разработчика (0 = не спам, 1 = спам)
+- `confirmed` - статус из ConfirmedTypes
+
+#### 7. **Scoreboard** - статистика
+```sql
+"ID" | allmsg | succesfullmsg | confirmedmsg
+```
+
+### Автоматическая инициализация
+
+При первом запуске API автоматически проверяет наличие таблиц и добавляет недостающие данные. Если таблицы уже существуют (после импорта `database.sql`), API только проверяет подключение.
+
+### Устранение проблем с БД
+
+#### Проблема: "Ошибка подключения"
+```
+psycopg.OperationalError: connection to server at "localhost" (::1), port 5432 failed
+```
+**Решение:**
+1. Проверьте, запущен ли PostgreSQL
+2. Проверьте пароль в `.env` файле
+3. Проверьте имя базы данных: должно быть `SpamFilters`
+
+#### Проблема: "База данных не существует"
+```
+psycopg.errors.InvalidCatalogName: database "SpamFilters" does not exist
+```
+**Решение:** Создайте базу данных:
+```sql
+CREATE DATABASE "SpamFilters";
+```
+
+#### Проблема: "Отказано в доступе"
+```
+psycopg.errors.InvalidPassword: password authentication failed for user "postgres"
+```
+**Решение:** Укажите правильный пароль в `.env` файле.
